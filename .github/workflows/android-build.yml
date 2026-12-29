@@ -5,7 +5,7 @@ on:
     branches:
       - main
     tags:
-      - "v*"
+      - 'v*'
   workflow_dispatch:
 
 permissions:
@@ -155,15 +155,15 @@ jobs:
         run: |
           set -euo pipefail
           SRC_APK="app/build/outputs/apk/debug/app-debug.apk"
-          if [ ! -s "$SRC_APK" ]; then
+          # Verify the APK exists and is a valid zip/APK archive containing AndroidManifest.xml and classes.dex
+          if [ ! -f "$SRC_APK" ] || [ ! -s "$SRC_APK" ]; then
             echo "ERROR: Expected APK not found or empty at $SRC_APK"
             exit 1
           fi
-
-          # Verify the APK is a valid zip/APK archive containing AndroidManifest.xml and classes.dex
           unzip -t "$SRC_APK" >/dev/null
           unzip -l "$SRC_APK" | grep -q "AndroidManifest.xml"
           unzip -l "$SRC_APK" | grep -q "classes.dex"
+          echo "Verified source APK at $SRC_APK"
 
           if [ "$REF_TYPE" = "tag" ]; then
             SAFE_TAG="$(printf '%s' "$REF_NAME" | tr -cd 'A-Za-z0-9._-')"
@@ -189,10 +189,13 @@ jobs:
       - name: Publish GitHub Release on version tag
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          tag_name: ${{ github.ref_name }}
+          name: Smart Kids Academy ${{ github.ref_name }}
           files: ${{ steps.package_apk.outputs.apk_file }}
+          draft: false
+          prerelease: false
           generate_release_notes: true
           fail_on_unmatched_files: true
           body: |
