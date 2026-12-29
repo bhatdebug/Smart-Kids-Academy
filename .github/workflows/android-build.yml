@@ -122,22 +122,38 @@ jobs:
 
       - name: Prepare debug signing keystore
         shell: bash
+        env:
+          DEBUG_KEYSTORE_BASE64: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
         run: |
-          if [ -s "debug.keystore.base64" ]; then
-            tr -d '\r\n ' < debug.keystore.base64 | base64 --decode > debug.keystore
-            echo "Restored debug.keystore from repository base64 template."
-          elif [ ! -f "debug.keystore" ]; then
-            keytool -genkeypair -v \
-              -keystore debug.keystore \
-              -storepass android \
-              -alias androiddebugkey \
-              -keypass android \
-              -keyalg RSA \
-              -keysize 2048 \
-              -validity 10000 \
-              -dname "CN=Android Debug,O=Android,C=US" >/dev/null 2>&1
-            echo "Generated fresh debug.keystore."
+          set -euo pipefail
+          CLEAN_B64="$(printf '%s' "$DEBUG_KEYSTORE_BASE64" | tr -d '[:space:]')"
+          if [ -z "$CLEAN_B64" ]; then
+            echo "ERROR: GitHub Actions secret 'DEBUG_KEYSTORE_BASE64' is missing or empty."
+            echo "Add the permanent keystore Base64 value under Settings -> Secrets and variables -> Actions -> DEBUG_KEYSTORE_BASE64."
+            exit 1
           fi
+
+          rm -f debug.keystore
+          if ! printf '%s' "$CLEAN_B64" | base64 --decode > debug.keystore; then
+            rm -f debug.keystore
+            echo "ERROR: Failed to Base64-decode secret 'DEBUG_KEYSTORE_BASE64' into debug.keystore."
+            exit 1
+          fi
+
+          if [ ! -s "debug.keystore" ]; then
+            rm -f debug.keystore
+            echo "ERROR: Decoded debug.keystore is empty."
+            exit 1
+          fi
+
+          if ! KEY_INFO="$(keytool -list -v -keystore debug.keystore -storepass android -alias androiddebugkey 2>&1)"; then
+            rm -f debug.keystore
+            echo "ERROR: Decoded debug.keystore is invalid or missing alias 'androiddebugkey' with storepass 'android'."
+            exit 1
+          fi
+
+          echo "Verified permanent debug.keystore from DEBUG_KEYSTORE_BASE64 secret:"
+          printf '%s\n' "$KEY_INFO" | grep -E 'Alias name:|Owner:|Valid from:|SHA256:' || true
 
       - name: Make Gradle wrapper executable
         run: chmod +x gradlew
