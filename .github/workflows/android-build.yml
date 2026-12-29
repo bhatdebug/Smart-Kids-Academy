@@ -23,10 +23,10 @@ jobs:
 
     steps:
       - name: Check out repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Set up JDK 21 (Temurin)
-        uses: actions/setup-java@v5
+        uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: "21"
@@ -116,7 +116,9 @@ jobs:
           ls -1 "$SDK_DIR/platforms" "$SDK_DIR/build-tools" 2>/dev/null || true
 
       - name: Set up Gradle with caching
-        uses: gradle/actions/setup-gradle@v4
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-provider: basic
 
       - name: Prepare debug signing keystore
         shell: bash
@@ -179,7 +181,7 @@ jobs:
           echo "Verified APK: $OUT_APK ($APK_SIZE)"
 
       - name: Upload Debug APK artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: SmartKidsAcademy-debug-apk
           path: ${{ steps.package_apk.outputs.apk_file }}
@@ -188,7 +190,7 @@ jobs:
 
       - name: Publish GitHub Release on version tag
         if: startsWith(github.ref, 'refs/tags/v')
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
           tag_name: ${{ github.ref_name }}
