@@ -1,0 +1,10 @@
+<resources>
+    <string name="app_name">Smart Kids Academy</string>
+    <string name="nav_home">Learn</string>
+    <string name="nav_games">Games</string>
+    <string name="nav_studio">Art</string>
+    <string name="nav_rewards">Awards</string>
+    <string name="nav_parents">Parents</string>
+    <string name="tutor_name">Pip the Owl</string>
+    <string name="offline_badge">100% Offline • Child Safe</string>
+</resources>

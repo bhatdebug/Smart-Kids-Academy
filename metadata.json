@@ -1,0 +1,6 @@
+{
+  "name": "Smart Kids Academy",
+  "description": "Offline all-in-one educational app for children aged 3 to 12 with 12 subjects, multilingual audio, interactive games, drawing studio, rewards, and parent dashboard.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
