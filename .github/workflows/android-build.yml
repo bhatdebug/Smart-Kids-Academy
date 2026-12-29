@@ -1,0 +1,128 @@
+name: Build Smart Kids Academy Android APK
+
+on:
+  push:
+    branches:
+      - main
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android-build-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+
+jobs:
+  build-debug-apk:
+    name: Build & Verify Debug APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install required Android SDK platforms and build-tools
+        run: |
+          yes | sdkmanager --licenses >/dev/null || true
+          sdkmanager "platform-tools" "platforms;android-36"
+          sdkmanager "platforms;android-37.0" "build-tools;37.0.0" || \
+            sdkmanager "platforms;android-37" "build-tools;37.0.0" || \
+            echo "Note: Gradle will resolve any remaining SDK components automatically."
+
+      - name: Set up Gradle with caching
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Prepare debug signing keystore
+        run: |
+          if [ -s "debug.keystore.base64" ]; then
+            tr -d '\r\n ' < debug.keystore.base64 | base64 --decode > debug.keystore
+            echo "Restored debug.keystore from repository base64 template."
+          elif [ ! -f "debug.keystore" ]; then
+            keytool -genkeypair -v \
+              -keystore debug.keystore \
+              -storepass android \
+              -alias androiddebugkey \
+              -keypass android \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -dname "CN=Android Debug,O=Android,C=US" >/dev/null 2>&1
+            echo "Generated fresh debug.keystore."
+          fi
+
+      - name: Make Gradle wrapper executable
+        run: chmod +x gradlew
+
+      - name: Run unit tests
+        run: ./gradlew testDebugUnitTest --no-daemon
+
+      - name: Build Debug APK
+        run: ./gradlew assembleDebug --no-daemon
+
+      - name: Package and verify APK artifact
+        id: package_apk
+        env:
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          SRC_APK="app/build/outputs/apk/debug/app-debug.apk"
+          if [ ! -s "$SRC_APK" ]; then
+            echo "ERROR: Expected APK not found or empty at $SRC_APK"
+            exit 1
+          fi
+
+          # Verify the APK is a valid zip/APK archive containing AndroidManifest.xml and classes.dex
+          unzip -t "$SRC_APK" >/dev/null
+          unzip -l "$SRC_APK" | grep -q "AndroidManifest.xml"
+          unzip -l "$SRC_APK" | grep -q "classes.dex"
+
+          if [ "$REF_TYPE" = "tag" ]; then
+            SAFE_TAG="$(printf '%s' "$REF_NAME" | tr -cd 'A-Za-z0-9._-')"
+            OUT_APK="SmartKidsAcademy-${SAFE_TAG}-debug.apk"
+          else
+            OUT_APK="SmartKidsAcademy-debug.apk"
+          fi
+
+          cp "$SRC_APK" "$OUT_APK"
+          APK_SIZE="$(du -h "$OUT_APK" | cut -f1)"
+          echo "apk_file=$OUT_APK" >> "$GITHUB_OUTPUT"
+          echo "apk_size=$APK_SIZE" >> "$GITHUB_OUTPUT"
+          echo "Verified APK: $OUT_APK ($APK_SIZE)"
+
+      - name: Upload Debug APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: SmartKidsAcademy-debug-apk
+          path: ${{ steps.package_apk.outputs.apk_file }}
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Publish GitHub Release on version tag
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          files: ${{ steps.package_apk.outputs.apk_file }}
+          generate_release_notes: true
+          fail_on_unmatched_files: true
+          body: |
+            ## Smart Kids Academy — Android Debug APK
+
+            - **File:** `${{ steps.package_apk.outputs.apk_file }}` (${{ steps.package_apk.outputs.apk_size }})
+            - **Package:** `com.aistudio.smartkidsacademy.skmzqr`
+            - **Compatibility:** Android 7.0+ (supports Android 8.0 and newer)
+            - **Install tip:** Download the `.apk` on your Android phone, tap it, allow **Install unknown apps** if prompted, and tap **Install**.
